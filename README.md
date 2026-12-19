@@ -2,11 +2,13 @@
 
 **An AI study assistant that answers only from your own notes, shows the exact page, and turns them into summaries, flashcards and quizzes that target your weak topics.**
 
-🔗 **Live app:** LIVE_APP_URL
+🔗 **Live app:** https://studymind-edzgvnvvbgdextpnvjq3pt.streamlit.app/
 🎥 **Demo video:** YOUTUBE_URL
 🏆 Built for **DevSprint 2027 – National Online Hackathon** (IBM User Group Jalandhar) · Track: Artificial Intelligence & Generative AI
 
-![StudyMind home](docs/home.png)
+<img width="1915" height="1015" alt="home" src="https://github.com/user-attachments/assets/292ff52d-32bb-486d-aba3-18805b034893" />
+
+
 
 ---
 
@@ -26,11 +28,13 @@ StudyMind lets a student upload their notes as a PDF and then:
 ## Screenshots
 | Ask with citations | Quiz feedback |
 |---|---|
-| ![Ask](docs/ask.png) | ![Quiz](docs/quiz.png) |
+<img width="1917" height="1011" alt="ask" src="https://github.com/user-attachments/assets/41dd9015-b265-4726-b0c2-60a2e69316a7" />
+
 
 | Flashcards | Progress dashboard |
 |---|---|
-| ![Flashcards](docs/flashcards.png) | ![Progress](docs/progress.png) |
+<img width="1917" height="1015" alt="flashcards" src="https://github.com/user-attachments/assets/f609b94b-1cfe-4f7b-bfb1-facdc9ab4ca1" />
+
 
 ## How it works (RAG pipeline)
 
