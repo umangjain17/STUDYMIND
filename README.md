@@ -11,10 +11,10 @@ AI study assistant that answers **only from your own notes**, with page citation
 - Explanations in English, Hindi or Bengali
 
 ## How it works (RAG)
-PDF -> text per page -> chunks (with page numbers) -> embeddings in ChromaDB -> retrieve the most relevant chunks for a question -> Gemini answers using only those chunks.
+PDF -> text per page -> chunks (with page numbers) -> Gemini embeddings stored in ChromaDB -> retrieve the most relevant chunks for a question -> Gemini answers using only those chunks.
 
 ## Tech stack
-Python, Streamlit, PyPDF, ChromaDB, Google Gemini API, pandas
+Python, Streamlit, PyPDF, ChromaDB, Google Gemini API (generation + embeddings), pandas
 
 ## Run locally
 ```

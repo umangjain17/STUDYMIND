@@ -1,10 +1,9 @@
 """Run this if the app says a model is not found: python list_models.py"""
 import os
 from dotenv import load_dotenv
-import google.generativeai as genai
+from google import genai
 
 load_dotenv()
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-for m in genai.list_models():
-    if "generateContent" in m.supported_generation_methods:
-        print(m.name)
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+for m in client.models.list():
+    print(m.name)

@@ -4,18 +4,20 @@ core.py - the "brain" of StudyMind (no UI code here).
 Pipeline (this is RAG = Retrieval-Augmented Generation):
   1. extract_pages()  : read the PDF, page by page
   2. chunk_pages()    : cut each page into small overlapping pieces (chunks)
-  3. build_index()    : turn chunks into embeddings (numbers) and store in ChromaDB
+  3. build_index()    : turn chunks into embeddings (numbers) via Gemini, store in ChromaDB
   4. retrieve()       : for a question, find the chunks with the closest meaning
   5. answer_question(): send ONLY those chunks + question to Gemini, with a strict prompt
 """
 import json
 import os
 import re
+import time
 import uuid
 
 from pypdf import PdfReader
 
-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-001")
 NOT_FOUND = "Not found in your notes."
 
 LANG_NOTE = {
@@ -23,6 +25,8 @@ LANG_NOTE = {
     "Hindi": "Write in simple Hindi (Devanagari script). Keep technical terms in English in brackets.",
     "Bengali": "Write in simple Bengali (Bengali script). Keep technical terms in English in brackets.",
 }
+
+_client = None
 
 
 # ---------- 1. READ THE PDF ----------
@@ -63,49 +67,82 @@ def full_text(pages, max_chars=50000):
     return joined[:max_chars]
 
 
+# ---------- GEMINI CLIENT ----------
+def configure_llm(api_key):
+    global _client
+    from google import genai
+    _client = genai.Client(api_key=api_key)
+
+
+def _with_retry(fn, tries=3):
+    """Free-tier APIs sometimes say 'too many requests'. Wait a bit and retry."""
+    for attempt in range(tries):
+        try:
+            return fn()
+        except Exception:
+            if attempt == tries - 1:
+                raise
+            time.sleep(2 * (attempt + 1))
+
+
+def embed_texts(texts, task_type):
+    """Turn a list of texts into a list of embeddings (lists of numbers) using Gemini."""
+    from google.genai import types
+    vectors = []
+    batch = 50
+    for i in range(0, len(texts), batch):
+        part = texts[i:i + batch]
+        resp = _with_retry(lambda: _client.models.embed_content(
+            model=EMBED_MODEL,
+            contents=part,
+            config=types.EmbedContentConfig(task_type=task_type),
+        ))
+        vectors.extend([e.values for e in resp.embeddings])
+    return vectors
+
+
 # ---------- 3. EMBED + STORE ----------
 def build_index(chunks):
     """
-    ChromaDB turns each chunk into an embedding (a list of numbers that captures
-    meaning) using its built-in small model, and stores it. First run downloads
-    that model (~80 MB), so the first upload is slower.
+    Each chunk becomes an embedding (a list of numbers that captures meaning).
+    ChromaDB stores them so we can later search by meaning, not just keywords.
     """
     import chromadb  # imported here so the rest of the file loads fast
 
     client = chromadb.EphemeralClient()  # lives in memory, fresh for every session
-    collection = client.create_collection(f"notes_{uuid.uuid4().hex[:8]}")
+    collection = client.create_collection(f"notes_{uuid.uuid4().hex[:8]}", embedding_function=None)
     batch = 100
     for i in range(0, len(chunks), batch):
         part = chunks[i:i + batch]
+        texts = [c["text"] for c in part]
         collection.add(
             ids=[f"c{i + j}" for j in range(len(part))],
-            documents=[c["text"] for c in part],
+            documents=texts,
+            embeddings=embed_texts(texts, "RETRIEVAL_DOCUMENT"),
             metadatas=[{"page": c["page"]} for c in part],
         )
     return collection
 
 
 # ---------- 4. RETRIEVE ----------
-def retrieve(collection, question, k=5):
-    res = collection.query(query_texts=[question], n_results=min(k, collection.count()))
+def retrieve(collection, question, k=8):
+    q_vec = embed_texts([question], "RETRIEVAL_QUERY")
+    res = collection.query(query_embeddings=q_vec, n_results=min(k, collection.count()))
     docs = res["documents"][0]
     metas = res["metadatas"][0]
     return [{"text": d, "page": m["page"]} for d, m in zip(docs, metas)]
 
 
 # ---------- 5. TALK TO GEMINI ----------
-def configure_llm(api_key):
-    import google.generativeai as genai
-    genai.configure(api_key=api_key)
-
-
 def call_llm(prompt, json_mode=False, temperature=0.2):
-    import google.generativeai as genai
-    cfg = {"temperature": temperature}
-    if json_mode:
-        cfg["response_mime_type"] = "application/json"
-    model = genai.GenerativeModel(MODEL_NAME)
-    resp = model.generate_content(prompt, generation_config=cfg)
+    from google.genai import types
+    cfg = types.GenerateContentConfig(
+        temperature=temperature,
+        response_mime_type="application/json" if json_mode else None,
+    )
+    resp = _with_retry(lambda: _client.models.generate_content(
+        model=MODEL_NAME, contents=prompt, config=cfg
+    ))
     return resp.text
 
 
@@ -130,7 +167,12 @@ def answer_question(collection, question, language="English"):
     prompt = f"""You are StudyMind, a study assistant.
 Answer the question using ONLY the context below, which comes from the student's own notes.
 RULES:
-- If the answer is not clearly in the context, reply with exactly: {NOT_FOUND}
+- Use the context to answer. You may combine, compare or reason over what the context says
+  (for example: list the points, or pick what the notes emphasise most), but never add facts
+  that are not in the context.
+- If the question asks for the "most important" or "most crucial" part, answer based on what
+  the notes emphasise, and say that this is based on the notes.
+- Only if the context contains nothing relevant to the question, reply with exactly: {NOT_FOUND}
 - Never use outside knowledge. Never guess.
 - Be concise and easy to understand.
 - {LANG_NOTE[language]}
@@ -141,7 +183,7 @@ CONTEXT:
 QUESTION: {question}
 
 ANSWER:"""
-    answer = call_llm(prompt).strip()
+    answer = (call_llm(prompt) or "").strip()
     if answer.startswith(NOT_FOUND):
         return NOT_FOUND, []
     return answer, hits
