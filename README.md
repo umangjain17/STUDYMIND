@@ -1,33 +1,117 @@
-# StudyMind 📚
+# 📚 StudyMind
 
-AI study assistant that answers **only from your own notes**, with page citations.
+**An AI study assistant that answers only from your own notes, shows the exact page, and turns them into summaries, flashcards and quizzes that target your weak topics.**
 
-## Features
-- Upload a PDF of notes
-- Ask questions: grounded answers with page numbers, or "Not found in your notes."
-- Summary, flashcards and quizzes generated from your notes
-- Weak-topic tracking and targeted practice quizzes
-- Progress dashboard (accuracy by topic)
-- Explanations in English, Hindi or Bengali
+🔗 **Live app:** LIVE_APP_URL
+🎥 **Demo video:** YOUTUBE_URL
+🏆 Built for **DevSprint 2027 – National Online Hackathon** (IBM User Group Jalandhar) · Track: Artificial Intelligence & Generative AI
 
-## How it works (RAG)
-PDF -> text per page -> chunks (with page numbers) -> Gemini embeddings stored in ChromaDB -> retrieve the most relevant chunks for a question -> Gemini answers using only those chunks.
+![StudyMind home](docs/home.png)
+
+---
+
+## The problem
+Students have hundreds of pages of notes and slides to revise before exams, and reading everything takes too long. General AI chatbots are not grounded in a student's own material and often make up answers, which is risky for exam preparation. Most students also revise what they already know instead of their weak areas, and most AI tools work best only in English.
+
+## The solution
+StudyMind lets a student upload their notes as a PDF and then:
+
+- **Ask questions** and get answers taken only from the notes, with **page citations**. If the answer is not in the notes, it says *"Not found in your notes."* instead of guessing.
+- **Generate a summary** for quick revision.
+- **Practise with flashcards** (flip cards) and **quizzes** built from the notes.
+- **Track weak topics:** quiz mistakes are grouped by topic and StudyMind builds a **targeted practice quiz** for them.
+- **See progress** on a dashboard (accuracy by topic, overall accuracy, weakest topic).
+- **Switch language:** explanations in **English, Hindi or Bengali**.
+
+## Screenshots
+| Ask with citations | Quiz feedback |
+|---|---|
+| ![Ask](docs/ask.png) | ![Quiz](docs/quiz.png) |
+
+| Flashcards | Progress dashboard |
+|---|---|
+| ![Flashcards](docs/flashcards.png) | ![Progress](docs/progress.png) |
+
+## How it works (RAG pipeline)
+
+```
+PDF upload
+   │
+   ▼
+Extract text page by page (PyPDF)
+   │
+   ▼
+Split into ~180-word chunks, each keeps its page number
+   │
+   ▼
+Embed chunks with Gemini embeddings  ──►  store in ChromaDB
+                                              │
+Student question ──► embed ──► find the 8 most similar chunks
+                                              │
+                                              ▼
+              Gemini answers using ONLY those chunks (strict prompt)
+                                              │
+                                              ▼
+                       Answer + page citations (or "Not found")
+```
+
+The same pipeline powers the summary, flashcards and quizzes through different prompts. Quiz results are stored per session, grouped by topic, and used to generate weak-topic practice.
+
+## What makes it different
+1. **Grounded answers with page sources:** built to avoid hallucination in exam prep.
+2. **Adaptive revision:** it learns which topics you get wrong and generates practice for exactly those.
+3. **Multilingual:** Hindi and Bengali support for students across India.
 
 ## Tech stack
-Python, Streamlit, PyPDF, ChromaDB, Google Gemini API (generation + embeddings), pandas
+| Part | Tool |
+|---|---|
+| Frontend / app | Python, Streamlit (custom CSS theme) |
+| PDF parsing | PyPDF |
+| Embeddings | Google Gemini embeddings |
+| Vector database | ChromaDB |
+| LLM | Google Gemini API |
+| Data / analytics | pandas |
+| Hosting | Streamlit Community Cloud |
+| Version control | GitHub |
 
 ## Run locally
-```
+```bash
+git clone https://github.com/umangjain17/STUDYMIND.git
+cd STUDYMIND
 python -m venv venv
-venv\Scripts\activate
+venv\Scripts\activate          # Mac/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
-Create a `.env` file containing `GEMINI_API_KEY=your_key`, then:
+Create a `.env` file containing your free Gemini API key (get one at aistudio.google.com):
 ```
+GEMINI_API_KEY=your_key_here
+```
+Then start the app:
+```bash
 python -m streamlit run app.py
 ```
 
-## Project files
-- `core.py`: the RAG pipeline and prompts
-- `app.py`: the Streamlit interface
-- `list_models.py`: lists Gemini models available to your key
+## Project structure
+```
+app.py            Streamlit interface (tabs, styling, quiz and progress logic)
+core.py           RAG pipeline: parsing, chunking, embeddings, retrieval, prompts
+list_models.py    Lists Gemini models available to your API key
+requirements.txt  Python dependencies
+.streamlit/       Theme configuration
+```
+
+## Limitations
+- Works with text-based PDFs. Scanned or handwritten notes need OCR (future work).
+- Uses the free Gemini tier, so heavy use can hit rate limits.
+- Quiz history lasts for the current session only.
+
+## Future scope
+- OCR for scanned notes and handwritten pages
+- Support for slides, Word files and multiple documents
+- Voice questions and spoken answers
+- Saved study history and spaced-repetition reminders
+- Shared study groups and a mobile-friendly version
+- Running on IBM watsonx.ai / Granite models
+
+## Author
+**Umang** · [GitHub @umangjain17](https://github.com/umangjain17)
